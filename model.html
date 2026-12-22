@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CDC 排樁與 CCP 進度模型</title>
+<meta name="claude:search" content="排樁與 CCP 的可點選 3D 進度模型。點一支樁會跳出施作日期、機台、施作順序、當日完成支數、座標、相鄰樁與同號樁；可切換排樁、CCP 或左右並看，輸入樁號找樁，拉時間軸看每天進度。白底、依日期或機台上色的圓柱模型。">
+<style>
+:root{color-scheme:light;--ink:#1d2a33;--mut:#5d6b75;--line:#d5dce0;--bg:#eef1f2;--pan:#fff;--acc:#0b5563;--accs:#e2eff1}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font:15px/1.5 "Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif;color:var(--ink);background:var(--bg);display:grid;grid-template:auto 1fr auto/270px 1fr;grid-template-areas:"h h""l v""t t";overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px 11px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--acc)}button.on,button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+:focus-visible{outline:2px solid #1c8ba0;outline-offset:1px}
+input{font-size:16px;border:1px solid #b9c4ca;border-radius:6px;padding:4px 7px;background:#fff;min-width:0}
+header{grid-area:h;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;background:var(--pan);border-bottom:1px solid var(--line);padding:8px 14px}
+h1{font-size:18px;margin:0;font-weight:700;white-space:nowrap}
+.seg{display:inline-flex}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:6px 0 0 6px;margin:0}.seg button:last-child{border-radius:0 6px 6px 0}
+.sp{flex:1}#f{display:flex;gap:6px}#q{width:150px}
+aside{grid-area:l;background:var(--pan);overflow:auto;padding:12px 14px;border-right:1px solid var(--line)}
+h2{font-size:15px;margin:18px 0 6px;font-weight:700}aside>h2:first-child{margin-top:0}
+.mut{color:var(--mut);font-size:13px}
+label.c{display:flex;gap:7px;align-items:center;cursor:pointer;margin:5px 0}input[type=checkbox]{margin:0;width:16px;height:16px;flex:none}
+#V{grid-area:v;position:relative;overflow:hidden;background:#f6f7f7;min-height:0}#V canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}#ov{pointer-events:none}
+.vt{position:absolute;background:#fffffff0;border:1px solid var(--line);border-radius:6px;padding:3px 10px;font-weight:700;pointer-events:none;top:10px}
+#cam{position:absolute;right:10px;bottom:10px;display:flex;gap:5px}#cam button{padding:3px 9px}
+#pop{position:absolute;width:296px;max-height:calc(100% - 16px);overflow:auto;background:#fff;border:1px solid #9fb0b8;border-radius:8px;box-shadow:0 8px 28px #1d2a3330;padding:12px 14px}
+#pop[hidden]{display:none}
+.ph{display:flex;align-items:baseline;gap:8px}.ph b{font-size:22px;line-height:1.2}.ph button{margin-left:auto;padding:1px 9px}
+.g{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:14px;margin-top:8px;font-variant-numeric:tabular-nums}.g span:nth-child(odd){color:var(--mut)}
+.sec{border-top:1px solid var(--line);margin-top:10px;padding-top:8px;font-size:14px}.sec b{display:block}
+.lk{border:0;background:none;padding:0;color:var(--acc);text-decoration:underline;text-underline-offset:2px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:4px 5px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}th{color:var(--mut);font-weight:600;font-size:13px}.n{text-align:right}
+.sw{width:15px;height:15px;border-radius:50%;display:inline-block;border:1px solid #0002;flex:none}.lg{display:flex;gap:8px;align-items:center;font-size:14px;margin:4px 0}
+#grad{height:12px;border-radius:3px;margin-top:4px}
+footer{grid-area:t;background:var(--pan);border-top:1px solid var(--line);padding:8px 14px 10px}
+.tl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#dt{font-weight:700}
+#trk{position:relative;height:62px;margin-top:6px}#trk canvas{width:100%;height:46px;display:block}#rng{position:absolute;left:0;bottom:0;width:100%;margin:0;accent-color:var(--acc);padding:0;height:16px}
+#toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 18px;border-radius:8px;z-index:9;opacity:0;pointer-events:none;transition:opacity .2s}#toast.s{opacity:1}
+#bL{display:none}
+@media(max-width:900px){body{grid-template:auto 1fr auto/1fr;grid-template-areas:"h""v""t"}header{padding:6px 8px;gap:6px}h1{font-size:16px;width:100%}.sp{display:none}#f{flex:1}#q{flex:1;width:60px}#bL{display:block}
+aside{display:none;border:0;border-top:2px solid var(--acc);padding-bottom:24px}body.l{grid-template:auto 1fr 45vh/1fr;grid-template-areas:"h""v""l"}body.l aside{display:block}body.l footer{display:none}
+#pop{left:8px!important;right:8px;width:auto;top:auto!important;bottom:8px;max-height:62%}#cam{top:10px;bottom:auto}.vt{top:10px}.hs{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header><h1>CDC 排樁與 CCP 進度</h1>
+<div class="seg" id="mode"><button data-m="pile">排樁</button><button data-m="ccp">CCP</button><button data-m="split">左右並看</button></div>
+<span class="sp"></span><div id="f" role="search"><input id="q" aria-label="樁號或施作順序" placeholder="樁號，如 P51"><button id="go">找樁</button></div><button id="bL">篩選</button></header>
+<aside id="L"><h2>完成支數</h2><div id="pct"></div>
+<h2>顏色</h2><div class="seg" id="col"><button data-k="date">完成日期</button><button data-k="mc">機台</button><button data-k="week">當週</button></div><div id="leg" style="margin-top:8px"></div>
+<h2>顯示</h2><label class="c"><input type="checkbox" id="cA" checked>A車</label><label class="c"><input type="checkbox" id="cB" checked>B車</label><label class="c"><input type="checkbox" id="gh" checked>當時尚未施作的樁（半透明）</label><label class="c"><input type="checkbox" id="lb" checked>樁號</label>
+<h2>資料說明</h2><div class="mut">數據於 2026/12/22 讀自排樁與 CCP 回報系統，之後系統再有更新，這頁不會自動跟著變。<br><br>樁徑與樁長是示意（畫成直徑 0.8 m、長 12 m），系統裡沒有這兩項。CCP 沿用系統的平面座標，與同號排樁位置相同。座標以系統數值當公分，換算成公尺。</div></aside>
+<main id="V"><canvas id="gl"></canvas><canvas id="ov"></canvas><div id="vts"></div><div id="pop" role="dialog" aria-label="樁資料" hidden></div>
+<div id="cam"><button data-c="iso">全景</button><button data-c="top">俯視</button></div></main>
+<footer><div class="tl"><button id="play" class="pri" style="min-width:66px">播放</button><input type="date" id="dt" aria-label="檢視日期"><button id="pv">前一天</button><button id="nx">後一天</button><button id="end">最新</button><span class="mut" id="dn"></span></div>
+<div id="trk"><canvas id="tc"></canvas><input type="range" id="rng" aria-label="時間軸"></div></footer>
+<div id="toast" role="status"></div>
+<script>const DATA=__DATA__;</script>
+<script>
+"use strict";
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const DAY=864e5,s2d=s=>Math.round(Date.parse(s+'T00:00:00Z')/DAY),d2s=n=>new Date(n*DAY).toISOString().slice(0,10),nice=n=>d2s(n).replace(/-/g,'/')+'（'+'日一二三四五六'[new Date(n*DAY).getUTCDay()]+'）';
+const KN={pile:'排樁',ccp:'CCP'},R=.4,H=12;
+const D={};let D0=1e9,D1=0;
+for(const k of['pile','ccp']){D[k]=DATA[k].map(([no,mc,seq,x,y,d],i)=>({k,i,no,mc,seq,x:x/100,y:y/100,d:s2d(d)}));for(const p of D[k]){D0=Math.min(D0,p.d);D1=Math.max(D1,p.d)}
+ for(const p of D[k])p.nb=D[k].filter(q=>q!==p&&Math.hypot(q.x-p.x,q.y-p.y)<1.12).sort((a,b)=>a.no-b.no)}
+const S={m:'pile',d:D1,c:'date',A:1,B:1,gh:1,lb:1,sel:null};
+let tt;const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('s');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('s'),3000)};
+/* ---------- 顏色 ---------- */
+const RAMP=[[68,57,131],[49,104,142],[33,145,140],[80,190,110],[222,206,50]],MC={A:[36,103,178],B:[222,116,28]},WK=[[196,60,30],[240,170,60],[128,150,160]];
+const ramp=t=>{t=Math.max(0,Math.min(.9999,t))*4;const i=t|0,f=t-i;return RAMP[i].map((v,j)=>Math.round(v+(RAMP[i+1][j]-v)*f))};
+const wk0=n=>n-((new Date(n*DAY).getUTCDay()+6)%7);
+const vis=p=>S[p.mc]&&(p.d<=S.d||S.gh);
+function colr(p){if(p.d>S.d)return[176,187,193,70];const c=S.c==='date'?ramp((p.d-D0)/(D1-D0)):S.c==='mc'?MC[p.mc]:p.d===S.d?WK[0]:p.d>=wk0(S.d)?WK[1]:WK[2];return[...c,255]}
+/* ---------- WebGL ---------- */
+const cv=$('#gl'),ov=$('#ov'),DPR=Math.min(devicePixelRatio||1,2);let gl,P,U,G={},nI;
+const VS=`#version 300 es
+precision highp float;layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec2 o;layout(location=3)in vec4 c;layout(location=4)in float s;
+uniform mat4 m;uniform float gh;out vec4 k;out vec3 q;
+void main(){bool g=c.a<.9;float r=s>.5?1.18:1.;q=n;k=s>.5?vec4(.93,.05,.5,1.):c;if(s>.5)g=false;gl_Position=m*vec4(p.xy*r+o,p.z+(s>.5?.12:0.),1.);if(c.a<.01||g!=(gh>.5))gl_Position=vec4(2.,2.,2.,0.);}`;
+const FS=`#version 300 es
+precision highp float;in vec4 k;in vec3 q;out vec4 o;void main(){vec3 n=normalize(q);float s=n.z>.5?1.06:.60+.34*max(dot(n,normalize(vec3(-.55,-.8,0.))),0.);o=vec4(min(k.rgb*s,1.),k.a);}`;
+function init(){gl=cv.getContext('webgl2',{antialias:true,alpha:false,preserveDrawingBuffer:true});if(!gl){$('#V').textContent='這個瀏覽器不支援 WebGL2，請改用新版 Chrome 或 Edge';throw 0}
+ const sh=(t,s)=>{const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));return x};
+ P=gl.createProgram();gl.attachShader(P,sh(gl.VERTEX_SHADER,VS));gl.attachShader(P,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(P);gl.useProgram(P);U={m:gl.getUniformLocation(P,'m'),gh:gl.getUniformLocation(P,'gh')};
+ const v=[],N=18;for(let i=0;i<N;i++){const a=i/N*2*Math.PI,b=(i+1)/N*2*Math.PI,A=[Math.cos(a),Math.sin(a)],B=[Math.cos(b),Math.sin(b)],V=(q,z,n)=>v.push(q[0]*R,q[1]*R,z,...n);
+  V(A,-H,[...A,0]);V(B,-H,[...B,0]);V(B,0,[...B,0]);V(A,-H,[...A,0]);V(B,0,[...B,0]);V(A,0,[...A,0]);V([0,0],0,[0,0,1]);V(A,0,[0,0,1]);V(B,0,[0,0,1])}
+ nI=v.length/6;const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);
+ for(const k in D){const a=gl.createVertexArray();gl.bindVertexArray(a);gl.bindBuffer(gl.ARRAY_BUFFER,vb);for(const i of[0,1]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12)}
+  const mk=(loc,n,ty,nm,dat)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);if(dat)gl.bufferData(gl.ARRAY_BUFFER,dat,gl.STATIC_DRAW);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,n,ty,nm,0,0);gl.vertexAttribDivisor(loc,1);return b};
+  mk(2,2,gl.FLOAT,false,new Float32Array(D[k].flatMap(p=>[p.x,p.y])));G[k]={a,c:mk(3,4,gl.UNSIGNED_BYTE,true),s:mk(4,1,gl.UNSIGNED_BYTE,false)}}
+ gl.enable(gl.DEPTH_TEST);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(.965,.969,.97,1)}
+function paint(){for(const k in D){const c=new Uint8Array(D[k].length*4),s=new Uint8Array(D[k].length);D[k].forEach((p,i)=>{if(vis(p))c.set(colr(p),i*4);if(S.sel===p)s[i]=1});
+  gl.bindBuffer(gl.ARRAY_BUFFER,G[k].c);gl.bufferData(gl.ARRAY_BUFFER,c,gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,G[k].s);gl.bufferData(gl.ARRAY_BUFFER,s,gl.DYNAMIC_DRAW)}draw()}
+/* ---------- 相機 ---------- */
+const FV=.6,C={t:[60,-27,0],r:200,az:-1.95,el:.75};
+const mul=(a,b)=>{const o=new Float32Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+j]*b[i*4+k];o[i*4+j]=s}return o},dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+function basis(){const ce=Math.cos(C.el),b=[Math.cos(C.az)*ce,Math.sin(C.az)*ce,Math.sin(C.el)],r=[-Math.sin(C.az),Math.cos(C.az),0],u=[b[1]*r[2]-b[2]*r[1],b[2]*r[0]-b[0]*r[2],b[0]*r[1]-b[1]*r[0]];return{b,r,u,eye:C.t.map((v,i)=>v+b[i]*C.r)}}
+function mvp(asp){const{b,r,u,eye}=basis(),V=new Float32Array([r[0],u[0],b[0],0,r[1],u[1],b[1],0,r[2],u[2],b[2],0,-dot(r,eye),-dot(u,eye),-dot(b,eye),1]),f=1/Math.tan(FV/2),n=Math.max(.5,C.r/60),F=C.r*4+400;return mul(new Float32Array([f/asp,0,0,0,0,f,0,0,0,0,(F+n)/(n-F),-1,0,0,2*F*n/(n-F),0]),V)}
+function vps(){const W=cv.clientWidth,h=cv.clientHeight;if(S.m!=='split')return[[0,0,W,h,S.m]];return W>=h*.9?[[0,0,W/2,h,'pile'],[W/2,0,W/2,h,'ccp']]:[[0,0,W,h/2,'pile'],[0,h/2,W,h/2,'ccp']]}
+const pj=(m,v,x,y,z)=>{const w=m[3]*x+m[7]*y+m[11]*z+m[15];if(w<=.1)return null;return[v[0]+((m[0]*x+m[4]*y+m[8]*z+m[12])/w+1)/2*v[2],v[1]+(1-(m[1]*x+m[5]*y+m[9]*z+m[13])/w)/2*v[3],w]};
+function fit(k){if(k==='top'){C.az=-Math.PI/2;C.el=1.5705}else{C.az=-1.95;C.el=.75}
+ const pts=vps().flatMap(v=>D[v[4]]);C.t=['x','y'].map(a=>(Math.min(...pts.map(p=>p[a]))+Math.max(...pts.map(p=>p[a])))/2).concat(-H/2);C.r=200;
+ for(let n=0;n<8;n++){const v=[...vps()[0]];v[0]=v[1]=0;const m=mvp(v[2]/v[3]);let a=[1e9,1e9],b=[-1e9,-1e9];for(const p of pts)for(const z of[0,-H]){const q=pj(m,v,p.x,p.y,z);if(!q){a=null;break}for(const j of[0,1]){a[j]=Math.min(a[j],q[j]);b[j]=Math.max(b[j],q[j])}}
+  if(!a){C.r*=1.4;continue}pan(v[2]/2-(a[0]+b[0])/2,v[3]/2-(a[1]+b[1])/2);C.r=Math.min(900,C.r*Math.max((b[0]-a[0])/(v[2]-50),(b[1]-a[1])/(v[3]-90)))}draw()}
+function pan(dx,dy){const{r,u}=basis(),k=C.r*Math.tan(FV/2)*2/vps()[0][3];for(let i=0;i<3;i++)C.t[i]+=(-dx*r[i]+dy*u[i])*k}
+/* ---------- 繪圖 ---------- */
+let rq=0;function draw(){if(!rq)rq=requestAnimationFrame(()=>{rq=0;render()})}
+function render(){const W=cv.clientWidth,h=cv.clientHeight,w=Math.round(W*DPR),hh=Math.round(h*DPR);if(!w||!hh)return;for(const c of[cv,ov])if(c.width!==w||c.height!==hh){c.width=w;c.height=hh}
+ const x=ov.getContext('2d');x.setTransform(DPR,0,0,DPR,0,0);x.clearRect(0,0,W,h);gl.useProgram(P);
+ for(const v of vps()){const X=Math.round(v[0]*DPR),Y=hh-Math.round((v[1]+v[3])*DPR),w2=Math.round(v[2]*DPR),h2=Math.round(v[3]*DPR);gl.viewport(X,Y,w2,h2);gl.scissor(X,Y,w2,h2);gl.enable(gl.SCISSOR_TEST);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  const m=mvp(v[2]/v[3]),k=v[4];gl.uniformMatrix4fv(U.m,false,m);gl.bindVertexArray(G[k].a);const go=g=>{gl.uniform1f(U.gh,g);gl.drawArraysInstanced(gl.TRIANGLES,0,nI,D[k].length)};
+  gl.disable(gl.BLEND);go(0);gl.colorMask(false,false,false,false);go(1);gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.depthFunc(gl.LEQUAL);go(1);gl.depthFunc(gl.LESS);
+  if(S.lb)labels(x,m,v,k)}
+ if(S.m==='split'){const v=vps()[1];x.strokeStyle='#8d9aa2';x.lineWidth=2;x.beginPath();if(v[0]){x.moveTo(v[0],0);x.lineTo(v[0],h)}else{x.moveTo(0,v[1]);x.lineTo(W,v[1])}x.stroke()}
+ place()}
+function labels(x,m,v,k){x.save();x.beginPath();x.rect(v[0],v[1],v[2],v[3]);x.clip();x.font='600 12px "Microsoft JhengHei","Noto Sans TC",sans-serif';x.textAlign='center';x.textBaseline='middle';x.lineWidth=3;x.strokeStyle='#ffffffe8';x.fillStyle='#1d2a33';const last=[];
+ const L=[...D[k]].filter(vis);if(S.sel&&S.sel.k===k)L.sort((a,b)=>(b===S.sel)-(a===S.sel));else L.sort((a,b)=>(a.no%10>0)-(b.no%10>0)||(a.no%5>0)-(b.no%5>0));
+ for(const p of L){const q=pj(m,v,p.x,p.y,.2);if(!q||q[0]<v[0]||q[0]>v[0]+v[2]||q[1]<v[1]||q[1]>v[1]+v[3])continue;const py=q[1]-11;if(last.some(l=>Math.abs(l[0]-q[0])<38&&Math.abs(l[1]-py)<15))continue;last.push([q[0],py]);x.strokeText('P'+p.no,q[0],py);x.fillText('P'+p.no,q[0],py)}x.restore()}
+/* ---------- 點選：視線與圓柱求交，沒中就取最近的樁頂 ---------- */
+function pick(X,Y){const v=vps().find(v=>X>=v[0]&&X<v[0]+v[2]&&Y>=v[1]&&Y<v[1]+v[3]);if(!v)return null;const{b,r,u,eye}=basis(),t=Math.tan(FV/2),nx=((X-v[0])/v[2]*2-1)*t*v[2]/v[3],ny=(1-(Y-v[1])/v[3]*2)*t,d=[0,1,2].map(i=>-b[i]+r[i]*nx+u[i]*ny);
+ const hit=L=>{let best=null,bt=1e9;for(const p of L){const ox=eye[0]-p.x,oy=eye[1]-p.y,a=d[0]*d[0]+d[1]*d[1],B=ox*d[0]+oy*d[1],c=ox*ox+oy*oy-R*R;let T=null;if(d[2]<0){const s=-eye[2]/d[2],hx=ox+d[0]*s,hy=oy+d[1]*s;if(s>0&&hx*hx+hy*hy<=R*R)T=s}
+  if(T==null&&a>1e-9){const q=B*B-a*c;if(q>=0){const s=(-B-Math.sqrt(q))/a,z=eye[2]+d[2]*s;if(s>0&&z<=0&&z>=-H)T=s}}if(T!=null&&T<bt){bt=T;best=p}}return best};
+ const L=D[v[4]].filter(vis),done=L.filter(p=>p.d<=S.d),h=hit(done)||hit(L);if(h)return h;
+ const m=mvp(v[2]/v[3]);let best=null,bd=14;for(const p of L){const q=pj(m,v,p.x,p.y,0);if(q){const e=Math.hypot(q[0]-X,q[1]-Y);if(e<bd){bd=e;best=p}}}return best}
+const pt=new Map();let moved=0,btn=0,pd=0;cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pt.set(e.pointerId,[e.offsetX,e.offsetY]);if(pt.size===1){moved=0;btn=e.button}pd=0});
+cv.addEventListener('pointermove',e=>{const p=pt.get(e.pointerId);if(!p){if(e.pointerType==='mouse')cv.style.cursor=pick(e.offsetX,e.offsetY)?'pointer':'';return}const dx=e.offsetX-p[0],dy=e.offsetY-p[1];moved+=Math.abs(dx)+Math.abs(dy);pt.set(e.pointerId,[e.offsetX,e.offsetY]);
+ if(pt.size===2){const[a,b]=[...pt.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pd)C.r=Math.min(900,Math.max(5,C.r*pd/d));pd=d;pan(dx/2,dy/2);moved=99}else if(btn||e.shiftKey)pan(dx,dy);else{C.az-=dx*.006;C.el=Math.max(.05,Math.min(1.5705,C.el+dy*.006))}draw()});
+const up=e=>{if(pt.delete(e.pointerId)&&e.type==='pointerup'&&moved<6&&!btn&&!pt.size)select(pick(e.offsetX,e.offsetY))};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();const f=Math.exp(e.deltaY*.001),v=vps().find(v=>e.offsetX<v[0]+v[2]&&e.offsetY<v[1]+v[3])||vps()[0],dx=e.offsetX-v[0]-v[2]/2,dy=e.offsetY-v[1]-v[3]/2,o=C.r;C.r=Math.min(900,Math.max(5,C.r*f));const s=o/C.r;pan(dx*(1-s),dy*(1-s));draw()},{passive:false});
+/* ---------- 跳出資料 ---------- */
+function select(p,go){S.sel=p;if(p){if(S.m!=='split'&&S.m!==p.k){S.m=p.k;ui()}if(p.d>S.d&&!S.gh){S.gh=1;$('#gh').checked=true}if(!S[p.mc]){S[p.mc]=1;$('#c'+p.mc).checked=true}if(go){C.t=[p.x,p.y,-2];C.r=Math.min(C.r,42)}}card();if(p&&innerWidth<=900){const v=vps().find(v=>v[4]===p.k),q=pj(mvp(v[2]/v[3]),v,p.x,p.y,0),top=$("#pop").offsetTop-30;if(q&&q[1]>top)pan(0,Math.max(60,top-60)-q[1])}paint()}
+function link(p,t){const b=document.createElement('button');b.className='lk';b.textContent=t;b.onclick=()=>select(p,true);return b}
+function card(){const B=$('#pop'),p=S.sel;B.hidden=!p;if(!p)return;const all=D[p.k],same=all.filter(q=>q.d===p.d),o=p.k==='pile'?'ccp':'pile',tw=D[o].find(q=>q.no===p.no);
+ B.innerHTML=`<div class="ph"><b>P${p.no}</b><span>${KN[p.k]}</span><button aria-label="關閉">關閉</button></div>
+ <div class="g"><span>施作日期</span><span><b>${nice(p.d)}</b></span><span>機台</span><span>${p.mc}車</span><span>施作順序</span><span>${p.mc}${p.seq}</span><span>當日完成</span><span>${p.mc}車 ${same.filter(q=>q.mc===p.mc).length} 支，兩車共 ${same.length} 支</span><span>平面座標</span><span>X ${p.x.toFixed(2)}，Y ${p.y.toFixed(2)}</span>${p.d>S.d?`<span>檢視日</span><span>${nice(S.d)}，當時尚未施作</span>`:''}</div>
+ <div class="sec" id="nb"><b>相鄰樁</b></div><div class="sec" id="tw"><b>同號${KN[o]}</b></div>`;
+ B.querySelector('.ph button').onclick=()=>select(null);const N=$('#nb');p.nb.forEach(q=>{const d=document.createElement('div'),g=q.d-p.d;d.append(link(q,'P'+q.no),` ${d2s(q.d).slice(5).replace('-','/')} ${q.mc}${q.seq}，${g?`${g>0?'晚':'早'} ${Math.abs(g)} 天`:'同一天'}`);N.append(d)});if(!p.nb.length)N.append('無');
+ const T=$('#tw');if(tw)T.append(link(tw,'P'+tw.no),` ${d2s(tw.d).slice(5).replace('-','/')} ${tw.mc}${tw.seq}`);else T.append(`${KN[o]}系統沒有 P${p.no}`)}
+function place(){const B=$('#pop'),p=S.sel;if(!p||B.hidden)return;const v=vps().find(v=>v[4]===p.k);if(!v)return;const q=pj(mvp(v[2]/v[3]),v,p.x,p.y,0),W=cv.clientWidth,h=cv.clientHeight,w=B.offsetWidth,H2=B.offsetHeight;if(innerWidth<=900||!q)return;
+ let l=q[0]+34;if(l+w>W-8)l=q[0]-34-w;l=Math.max(8,Math.min(W-w-8,l));const t=Math.max(8,Math.min(h-H2-8,q[1]-60));B.style.left=l+'px';B.style.top=t+'px';
+ const x=ov.getContext('2d');x.strokeStyle='#ed0d80';x.lineWidth=1.6;x.beginPath();x.moveTo(q[0],q[1]);x.lineTo(l>q[0]?l:l+w,Math.max(t+20,Math.min(t+H2-20,q[1])));x.stroke()}
+/* ---------- 介面 ---------- */
+const kinds=()=>S.m==='split'?['pile','ccp']:[S.m];
+function ui(){$$('#mode button').forEach(b=>b.classList.toggle('on',b.dataset.m===S.m));$$('#col button').forEach(b=>b.classList.toggle('on',b.dataset.k===S.c));
+ $('#vts').innerHTML=vps().map(v=>`<div class="vt" style="left:${v[0]+10}px;top:${v[1]+10}px">${KN[v[4]]}</div>`).join('');bars();info()}
+function info(){$('#pct').innerHTML=kinds().map(k=>{const L=D[k],f=(m,d)=>L.filter(p=>(!m||p.mc===m)&&(d?p.d===S.d:p.d<=S.d)).length,t=m=>L.filter(p=>!m||p.mc===m).length;return`<table style="margin-bottom:10px"><tr><th>${KN[k]}</th><th class="n">累積</th><th class="n">總數</th><th class="n">當日</th></tr>${[['A車','A'],['B車','B'],['合計','']].map(([n,m])=>`<tr><td>${n}</td><td class="n">${f(m)}</td><td class="n">${t(m)}</td><td class="n">${f(m,1)}</td></tr>`).join('')}</table>`}).join('');
+ const sw=(c,n)=>`<div class="lg"><i class="sw" style="background:rgb(${c})"></i>${n}</div>`;$('#leg').innerHTML=S.c==='date'?`<div id="grad" style="background:linear-gradient(90deg,${RAMP.map(c=>`rgb(${c})`)})"></div><div class="mut" style="display:flex;justify-content:space-between"><span>${d2s(D0).slice(5).replace('-','/')}</span><span>${d2s(D1).slice(5).replace('-','/')}</span></div>`:S.c==='mc'?sw(MC.A,'A車')+sw(MC.B,'B車'):sw(WK[0],'當日')+sw(WK[1],'當週（週一起）')+sw(WK[2],'更早完成');
+ $('#dt').value=d2s(S.d);$('#rng').value=S.d;const n=kinds().map(k=>`${KN[k]} ${D[k].filter(p=>p.d===S.d).length} 支`).join('、');$('#dn').textContent=`當日完成：${n}`}
+function setD(d){S.d=Math.max(D0,Math.min(D1,d));info();if(S.sel)card();paint();bars()}
+function bars(){const c=$('#tc'),W=c.clientWidth,h=46;c.width=W*DPR;c.height=h*DPR;const x=c.getContext('2d');x.scale(DPR,DPR);const n=D1-D0+1,cnt={};let mx=1;for(const k of kinds())for(const p of D[k]){const o=cnt[p.d]??={A:0,B:0};mx=Math.max(mx,++o[p.mc]&&o.A+o.B)}
+ const w=(W-16)/(n-1);for(const d in cnt){const X=8+(d-D0)*w,o=cnt[d];let y=h-13;for(const m of['A','B']){const t=o[m]/mx*(h-15);x.fillStyle=`rgba(${MC[m]},${d<=S.d?1:.3})`;x.fillRect(X-Math.min(w*.38,9),y-t,Math.min(w*.76,18),t);y-=t}}
+ x.fillStyle='#5d6b75';x.font='11px sans-serif';x.textAlign='center';let lx=-99;for(let d=D0;d<=D1;d++)if(new Date(d*DAY).getUTCDay()===1){const X=8+(d-D0)*w;if(X-lx>44&&X>18&&X<W-18){x.fillText(d2s(d).slice(5).replace('-','/'),X,h-2);lx=X}}}
+let tm=0;function stop(){clearInterval(tm);tm=0;$('#play').textContent='播放'}
+$('#play').onclick=()=>{if(tm)return stop();if(S.d>=D1)setD(D0);$('#play').textContent='暫停';tm=setInterval(()=>{if(S.d>=D1)return stop();setD(S.d+1)},260)};
+$('#rng').min=D0;$('#rng').max=D1;$('#dt').min=d2s(D0);$('#dt').max=d2s(D1);$('#rng').oninput=e=>{stop();setD(+e.target.value)};$('#dt').onchange=e=>{stop();if(e.target.value)setD(s2d(e.target.value))};$('#pv').onclick=()=>{stop();setD(S.d-1)};$('#nx').onclick=()=>{stop();setD(S.d+1)};$('#end').onclick=()=>{stop();setD(D1)};
+$$('#mode button').forEach(b=>b.onclick=()=>{S.m=b.dataset.m;if(S.sel&&!kinds().includes(S.sel.k)){S.sel=D[S.m].find(p=>p.no===S.sel.no)||null}ui();card();paint();fit(C.el>1.5?'top':'iso')});
+$$('#col button').forEach(b=>b.onclick=()=>{S.c=b.dataset.k;ui();paint()});for(const[i,k]of[['cA','A'],['cB','B'],['gh','gh'],['lb','lb']])$('#'+i).onchange=e=>{S[k]=+e.target.checked;if(S.sel&&!vis(S.sel))S.sel=null;card();paint()};
+$$('#cam button').forEach(b=>b.onclick=()=>fit(b.dataset.c));$('#bL').onclick=()=>{document.body.classList.toggle('l')};
+const seek=()=>{const t=$('#q').value.trim().toUpperCase(),m=t.match(/^(P|A|B)?\s*-?(\d+)$/);if(!m)return toast('請輸入樁號，如 P51，或施作順序，如 A10');const ok=p=>m[1]==='A'||m[1]==='B'?p.mc===m[1]&&p.seq===+m[2]:p.no===+m[2];const p=kinds().flatMap(k=>D[k]).find(ok);p?select(p,true):toast(`${kinds().map(k=>KN[k]).join('、')}沒有 ${t}`);$('#q').blur()};$('#go').onclick=seek;$('#q').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)seek()};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&S.sel)select(null)});
+init();ui();paint();fit('iso');new ResizeObserver(()=>{ui();draw()}).observe($('#V'));
+</script></body></html>
